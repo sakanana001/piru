@@ -27,6 +27,11 @@ jobs:
       # The stage, the toolchain and the build products live beside the checkout, not in
       # it: the Swift build writes far more than a checkout's share of the disk.
       PIRU_ANDROID: ${{ github.workspace }}/../piru-android
+      # The runner image preinstalls an NDK 27 and points ANDROID_HOME at its own SDK.
+      # The build needs NDK r30, and the SDK this job fills in.
+      ANDROID_HOME: ${{ github.workspace }}/../piru-android/android-sdk
+      ANDROID_SDK_ROOT: ${{ github.workspace }}/../piru-android/android-sdk
+      ANDROID_NDK_HOME: ${{ github.workspace }}/../piru-android/android-ndk-r30
     steps:
       - uses: actions/checkout@v5
 
