@@ -35,6 +35,9 @@ jobs:
       # setup.sh installs the Swift Android SDK into $PIRU_ANDROID/swift-sdks, and the skip
       # CLI looks for it in SWIFT_SDK_HOME (or SwiftPM's own folder), not there.
       SWIFT_SDK_HOME: ${{ github.workspace }}/../piru-android/swift-sdks
+      # The skip CLI looks for the toolchain in /Library/Developer/Toolchains, which a
+      # runner has not; this points it at the one setup.sh installed.
+      SWIFT_TOOLCHAIN_DIR: ${{ github.workspace }}/../piru-android/toolchains/swift-6.4.0-RELEASE.xctoolchain
     steps:
       - uses: actions/checkout@v5
 
