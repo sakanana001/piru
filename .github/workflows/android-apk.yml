@@ -66,8 +66,10 @@ jobs:
           sudo install -m 755 "$SKIP_BIN" /usr/local/bin/skip
           skip version
 
+      # setup.sh resolves its own directory from $0, and it changes directory before it
+      # does, so it has to be called by its absolute path.
       - name: Android toolchain
-        run: android/tools/setup.sh
+        run: "$GITHUB_WORKSPACE/android/tools/setup.sh"
 
       # The toolchain's downloads are kept, not its unpacked copies: the Swift build and the
       # Gradle build need the space more than the archives do.
