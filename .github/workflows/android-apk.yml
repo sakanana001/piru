@@ -1,0 +1,113 @@
+# Builds the Android APK on a macOS runner and hands it over as an artifact.
+#
+# The build only happens on macOS: Skip's transpile phase compiles the package against the
+# real SwiftUI (an arm64-apple-ios triple), which is what turns the Swift sources into the
+# Kotlin bridge Gradle packages. There is no other way to produce the bridge, so this job
+# is the Android build, not a wrapper around one.
+#
+# The APK is signed with a throwaway key: the release key lives in the maintainer's macOS
+# keychain and never leaves it, so a build made here cannot update an installed copy. It is
+# for installing on an emulator and measuring, not for distribution.
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [android/perf-gate]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: ARM64 APK (release)
+    runs-on: macos-latest
+    timeout-minutes: 180
+    env:
+      # The stage, the toolchain and the build products live beside the checkout, not in
+      # it: the Swift build writes far more than a checkout's share of the disk.
+      PIRU_ANDROID: ${{ github.workspace }}/../piru-android
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Select the latest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+
+      - name: JDK 21
+        run: |
+          brew install openjdk@21
+          echo "JAVA_HOME=$(brew --prefix openjdk@21)/libexec/openjdk.jdk/Contents/Home" >> "$GITHUB_ENV"
+
+      - name: Host tools
+        run: |
+          brew install gradle librsvg trash
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      # setup.sh checks the CLI's version against the vendored skip/skipstone tag, so the
+      # CLI has to be that tag and not whatever brew serves today.
+      - name: skip CLI 1.9.13
+        run: |
+          git clone --depth 1 --branch 1.9.13 https://github.com/skiptools/skip.git "$RUNNER_TEMP/skip-src"
+          cd "$RUNNER_TEMP/skip-src"
+          swift build -c release --product skip || swift build -c release
+          sudo install -m 755 .build/release/skip /usr/local/bin/skip
+          skip version
+
+      - name: Android toolchain
+        run: android/tools/setup.sh
+
+      # The toolchain's downloads are kept, not its unpacked copies: the Swift build and the
+      # Gradle build need the space more than the archives do.
+      - name: Free disk
+        run: |
+          rm -rf "$PIRU_ANDROID/downloads/swift.pkg" \
+                 "$PIRU_ANDROID/downloads/android.artifactbundle.tar.gz" \
+                 "$PIRU_ANDROID/downloads/ndk.zip" \
+                 "$PIRU_ANDROID/android-sdk/system-images" \
+                 "$PIRU_ANDROID/android-sdk/emulator"
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Substance database
+        run: pipeline/fetch-db.sh
+
+      - name: Build the Android bridge
+        run: android/tools/build-app.sh
+        env:
+          PIRU_CONFIG: release
+
+      # The staged Gradle project asks for 6 GB of Gradle heap and 8 GB for the Kotlin
+      # daemon, which is more than the runner has. 5 GB each is enough for this module.
+      - name: Package the APK
+        run: |
+          sed -i '' -e 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx5g/' \
+                     -e 's/^kotlin.daemon.jvmargs=.*/kotlin.daemon.jvmargs=-Xmx5g/' \
+                     "$PIRU_ANDROID_STAGE/Android/gradle.properties"
+          android/tools/package-apk.sh
+        env:
+          PIRU_CONFIG: release
+          PIRU_UNSIGNED: 1
+
+      - name: Sign with a throwaway key
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS=$(ls -d "$PIRU_ANDROID/android-sdk/build-tools"/* | sort -V | tail -1)
+          APK="$PIRU_ANDROID_STAGE/.build/Android/app/outputs/apk/release/app-release-unsigned.apk"
+          test -f "$APK"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/ci.p12" -storetype PKCS12 \
+            -storepass ci -keypass ci -alias piru -keyalg RSA -keysize 4096 \
+            -validity 10000 -dname "CN=Piru CI"
+          "$BUILD_TOOLS/zipalign" -P 16 -f 4 "$APK" "$RUNNER_TEMP/aligned.apk"
+          "$BUILD_TOOLS/apksigner" sign --ks "$RUNNER_TEMP/ci.p12" --ks-type PKCS12 \
+            --ks-key-alias piru --ks-pass pass:ci --key-pass pass:ci \
+            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
+            --out "$RUNNER_TEMP/Piru-arm64.apk" "$RUNNER_TEMP/aligned.apk"
+          "$BUILD_TOOLS/apksigner" verify --verbose "$RUNNER_TEMP/Piru-arm64.apk"
+          unzip -l "$RUNNER_TEMP/Piru-arm64.apk" | grep -E "lib/|classes.*dex"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Piru-arm64-apk
+          path: ${{ runner.temp }}/Piru-arm64.apk
+          if-no-files-found: error
