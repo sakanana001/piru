@@ -46,13 +46,19 @@ jobs:
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
 
       # setup.sh checks the CLI's version against the vendored skip/skipstone tag, so the
-      # CLI has to be that tag and not whatever brew serves today.
+      # CLI has to be that tag and not whatever brew serves today. skiptools publishes the
+      # CLI as a release binary; the source tree's build fetches the same archive.
       - name: skip CLI 1.9.13
         run: |
-          git clone --depth 1 --branch 1.9.13 https://github.com/skiptools/skip.git "$RUNNER_TEMP/skip-src"
-          cd "$RUNNER_TEMP/skip-src"
-          swift build -c release --product skip || swift build -c release
-          sudo install -m 755 .build/release/skip /usr/local/bin/skip
+          curl -fsSL -o "$RUNNER_TEMP/skip-macos.zip" \
+            "https://github.com/skiptools/skip/releases/download/1.9.13/skip-macos.zip"
+          mkdir -p "$RUNNER_TEMP/skip-cli"
+          unzip -q "$RUNNER_TEMP/skip-macos.zip" -d "$RUNNER_TEMP/skip-cli"
+          SKIP_BIN=$(find "$RUNNER_TEMP/skip-cli" -type f -name skip | head -1)
+          if [ -z "$SKIP_BIN" ]; then
+            echo "no skip binary in the archive:"; find "$RUNNER_TEMP/skip-cli" -maxdepth 3; exit 1
+          fi
+          sudo install -m 755 "$SKIP_BIN" /usr/local/bin/skip
           skip version
 
       - name: Android toolchain
