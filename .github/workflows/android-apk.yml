@@ -32,6 +32,9 @@ jobs:
       ANDROID_HOME: ${{ github.workspace }}/../piru-android/android-sdk
       ANDROID_SDK_ROOT: ${{ github.workspace }}/../piru-android/android-sdk
       ANDROID_NDK_HOME: ${{ github.workspace }}/../piru-android/android-ndk-r30
+      # setup.sh installs the Swift Android SDK into $PIRU_ANDROID/swift-sdks, and the skip
+      # CLI looks for it in SWIFT_SDK_HOME (or SwiftPM's own folder), not there.
+      SWIFT_SDK_HOME: ${{ github.workspace }}/../piru-android/swift-sdks
     steps:
       - uses: actions/checkout@v5
 
@@ -72,14 +75,13 @@ jobs:
         run: "$GITHUB_WORKSPACE/android/tools/setup.sh"
 
       # The toolchain's downloads are kept, not its unpacked copies: the Swift build and the
-      # Gradle build need the space more than the archives do.
+      # Gradle build need the space more than the archives do. The emulator stays: the skip
+      # CLI checks for it in ANDROID_HOME before it builds.
       - name: Free disk
         run: |
           rm -rf "$PIRU_ANDROID/downloads/swift.pkg" \
                  "$PIRU_ANDROID/downloads/android.artifactbundle.tar.gz" \
-                 "$PIRU_ANDROID/downloads/ndk.zip" \
-                 "$PIRU_ANDROID/android-sdk/system-images" \
-                 "$PIRU_ANDROID/android-sdk/emulator"
+                 "$PIRU_ANDROID/downloads/ndk.zip"
           df -h "$GITHUB_WORKSPACE"
 
       - name: Substance database
