@@ -90,6 +90,23 @@ jobs:
         env:
           PIRU_CONFIG: release
 
+      # build-app.sh writes the compiler's output to a file, so a failure says nothing
+      # without it.
+      - name: Build logs
+        if: always()
+        run: |
+          echo "=== app.log ==="
+          tail -c 60000 "$PIRU_ANDROID_BUILD/app.log" 2>/dev/null || echo "no app.log"
+          echo "=== transpile.log ==="
+          tail -c 20000 "$PIRU_ANDROID_BUILD/transpile.log" 2>/dev/null || echo "no transpile.log"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-logs
+          path: ${{ env.PIRU_ANDROID }}/build/*.log
+          if-no-files-found: ignore
+
       # The staged Gradle project asks for 6 GB of Gradle heap and 8 GB for the Kotlin
       # daemon, which is more than the runner has. 5 GB each is enough for this module.
       - name: Package the APK
