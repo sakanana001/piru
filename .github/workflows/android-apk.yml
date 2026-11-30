@@ -36,8 +36,9 @@ jobs:
       # CLI looks for it in SWIFT_SDK_HOME (or SwiftPM's own folder), not there.
       SWIFT_SDK_HOME: ${{ github.workspace }}/../piru-android/swift-sdks
       # The skip CLI looks for the toolchain in /Library/Developer/Toolchains, which a
-      # runner has not; this points it at the one setup.sh installed.
-      SWIFT_TOOLCHAIN_DIR: ${{ github.workspace }}/../piru-android/toolchains/swift-6.4.0-RELEASE.xctoolchain
+      # runner has not; this points it at the folder setup.sh put it in. It lists that
+      # folder's children, so the path is the parent, not the toolchain itself.
+      SWIFT_TOOLCHAIN_DIR: ${{ github.workspace }}/../piru-android/toolchains
     steps:
       - uses: actions/checkout@v5
 
@@ -51,7 +52,13 @@ jobs:
 
       - name: Host tools
         run: |
-          brew install gradle librsvg trash
+          brew install librsvg trash
+          # Gradle 9.0.0, the version the project's own wrapper names; brew's current
+          # Gradle may be past what the Android plugin accepts.
+          curl -fsSL -o "$RUNNER_TEMP/gradle.zip" \
+            "https://services.gradle.org/distributions/gradle-9.0.0-bin.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-9.0.0/bin" >> "$GITHUB_PATH"
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
