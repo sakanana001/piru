@@ -84,6 +84,21 @@ jobs:
       - name: Android toolchain
         run: "$GITHUB_WORKSPACE/android/tools/setup.sh"
 
+      # `swift build --swift-sdk` looks for the installed bundle in SwiftPM's own search
+      # paths, and setup.sh installs it where the skip CLI looks, which is not one of
+      # them. The bundle is the same directory either way, so it is linked into both.
+      - name: The Swift Android SDK where swift build looks for it
+        run: |
+          BUNDLE="$PIRU_ANDROID/swift-sdks/swift-6.4.0-RELEASE_android.artifactbundle"
+          test -d "$BUNDLE"
+          mkdir -p "$HOME/Library/org.swift.swiftpm/swift-sdks"
+          ln -sfn "$BUNDLE" \
+            "$HOME/Library/org.swift.swiftpm/swift-sdks/swift-6.4.0-RELEASE_android.artifactbundle"
+          mkdir -p "$PIRU_ANDROID/toolchains/swift-6.4.0-RELEASE.xctoolchain/swift-sdks"
+          ln -sfn "$BUNDLE" \
+            "$PIRU_ANDROID/toolchains/swift-6.4.0-RELEASE.xctoolchain/swift-sdks/swift-6.4.0-RELEASE_android.artifactbundle"
+          ls -l "$HOME/Library/org.swift.swiftpm/swift-sdks"
+
       # The toolchain's downloads are kept, not its unpacked copies: the Swift build and the
       # Gradle build need the space more than the archives do. The emulator stays: the skip
       # CLI checks for it in ANDROID_HOME before it builds.
